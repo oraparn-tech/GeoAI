@@ -1,0 +1,56 @@
+flowchart TD
+    Start(["เริ่มต้นสคริปต์ GEE"]) --> A
+
+    subgraph S1["ส่วนที่ 1: กำหนดขอบเขตและช่วงเวลา"]
+        A["โหลด FeatureCollection<br/>FAO/GAUL/2015/level0<br/>filter ADM0_NAME = 'Thailand'"] --> B["thailandGeom<br/>ขอบเขตประเทศไทย (geometry)"]
+        B --> C["กำหนดช่วงเวลา<br/>startDate = 2026-01-01<br/>endDate = 2026-12-31"]
+    end
+
+    subgraph S2["ส่วนที่ 2: โหลดข้อมูล Sentinel-2"]
+        C --> D["s2Sr = ImageCollection<br/>COPERNICUS/S2_SR_HARMONIZED<br/>.filterDate(...).filterBounds(thailandGeom)"]
+        C --> E["s2Clouds = ImageCollection<br/>COPERNICUS/S2_CLOUD_PROBABILITY<br/>.filterDate(...).filterBounds(thailandGeom)"]
+    end
+
+    subgraph S3["ส่วนที่ 3: รวมข้อมูลและมาสก์เมฆ"]
+        D --> F["ee.Join.saveFirst('cloud_mask')<br/>จับคู่ s2Sr กับ s2Clouds<br/>ด้วย system:index เดียวกัน"]
+        E --> F
+        F --> G["s2SrWithCloudMask<br/>.map(maskClouds)"]
+        G --> H{"cloud probability<br/>< CLOUD_FILTER (60%) ?"}
+        H -->|ใช่ ไม่ใช่เมฆ| I["updateMask: เก็บพิกเซลไว้"]
+        H -->|ไม่ใช่ เป็นเมฆ| J["updateMask: ตัดพิกเซลออก"]
+        I --> K["divide(10000)<br/>scale reflectance เป็นช่วง 0-1"]
+        J --> K
+        K --> L["s2CloudMasked<br/>คอลเลกชันที่มาสก์เมฆแล้ว"]
+    end
+
+    subgraph S4["ส่วนที่ 4: สร้าง Median Composite"]
+        L --> M["s2CloudMasked.median()"]
+        M --> N[".clip(thailandGeom)"]
+        N --> O["composite<br/>ภาพ Median Composite ปี 2026<br/>(เฉพาะประเทศไทย)"]
+    end
+
+    subgraph S5["ส่วนที่ 5: กำหนด Visualization Parameters"]
+        O --> P["visParamsTrueColor<br/>bands: B4,B3,B2<br/>min:0 max:0.3 gamma:1.1"]
+        O --> Q["visParamsFalseColor<br/>bands: B8,B4,B3<br/>min:0 max:0.35 gamma:1.1"]
+    end
+
+    subgraph S6["ส่วนที่ 6: แสดงผลตรวจสอบใน Code Editor"]
+        P --> R["Map.centerObject(thailand, zoom 6)"]
+        R --> S["Map.addLayer(composite, visParamsTrueColor,<br/>'True Color')"]
+        Q --> T["Map.addLayer(composite, visParamsFalseColor,<br/>'False Color', ซ่อนเริ่มต้น)"]
+        S --> U["Map.addLayer(thailand.style)<br/>วาดเส้นขอบประเทศสีเหลือง"]
+        T --> U
+        U --> U_END(["แสดงผลสำเร็จบน Map<br/>ใน Code Editor"])
+    end
+
+    subgraph S7["ส่วนที่ 7: สร้าง Tile URL สำหรับฝังใน HTML"]
+        P --> V["composite.getMapId(visParamsTrueColor)"]
+        V --> W["mapId object<br/>{ mapid, token, urlFormat }"]
+        W --> X["print(mapId.urlFormat)<br/>ใน Console"]
+        L --> Y["print(s2CloudMasked.size())<br/>จำนวนภาพที่ใช้ทำ composite"]
+    end
+
+    X --> End(["คัดลอก urlFormat<br/>ไปวางแทน GEE_TILE_URL_HERE<br/>ในไฟล์ sentinel2.html"])
+    Y --> End
+
+    End --> Note["หมายเหตุ:<br/>Tile URL ผูกกับ quota ของบัญชี GEE ผู้ใช้<br/>สำหรับ production แนะนำ export เป็น<br/>Cloud-Optimized GeoTIFF ขึ้น Cloud Storage แทน"]
