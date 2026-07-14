@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Thailand — Interactive Map</title>
+  <link rel="stylesheet" href="leaflet.css">
+  <style>
+    html, body, #map { height: 100%; margin: 0; }
+    .title { background: rgba(255,255,255,.92); padding: 8px 11px; border-radius: 4px; font: 600 15px/1.25 system-ui, sans-serif; box-shadow: 0 1px 5px rgba(0,0,0,.35); }
+    .leaflet-popup-content { max-height: 250px; overflow: auto; }
+    table { border-collapse: collapse; font: 13px system-ui, sans-serif; }
+    th, td { padding: 3px 6px; border-bottom: 1px solid #ddd; text-align: left; vertical-align: top; }
+    th { white-space: nowrap; }
+    #message { position: fixed; z-index: 1000; left: 50%; top: 14px; transform: translateX(-50%); padding: 9px 14px; background: #fff3cd; color: #664d03; border-radius: 5px; font: 14px system-ui, sans-serif; box-shadow: 0 1px 5px #777; }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+  <div id="message">กำลังโหลดขอบเขตประเทศไทย…</div>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  <script>window.thailandGeoJSON = __THAILAND_GEOJSON__;</script>
+  <script>
+    const googleRoad = L.tileLayer('https://{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}', {
+      subdomains: ['mt0', 'mt1', 'mt2', 'mt3'], maxZoom: 20, attribution: '© Google'
+    });
+    const googleSatellite = L.tileLayer('https://{s}.google.com/vt/lyrs=s&x={x}&y={y}&z={z}', {
+      subdomains: ['mt0', 'mt1', 'mt2', 'mt3'], maxZoom: 20, attribution: '© Google'
+    });
+    const map = L.map('map', { layers: [googleRoad] }).setView([13.2, 101.0], 6);
+    L.control.layers({ 'Google Maps': googleRoad, 'Google Satellite': googleSatellite }).addTo(map);
+    L.control.scale({ imperial: false }).addTo(map);
+    const title = L.control({ position: 'topright' });
+    title.onAdd = () => Object.assign(document.createElement('div'), { className: 'title', textContent: 'Thailand — Interactive Map' });
+    title.addTo(map);
+
+    const message = document.getElementById('message');
+    const escapeHtml = value => String(value).replace(/[&<>'"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', "'":'&#39;', '"':'&quot;' }[c]));
+    try {
+        const data = window.thailandGeoJSON;
+        if (!data) throw new Error('Thailand-data.js was not loaded');
+        const layer = L.geoJSON(data, {
+          style: { color: '#d7191c', weight: 2, fillColor: '#fdae61', fillOpacity: 0.28 },
+          onEachFeature: (feature, featureLayer) => {
+            const props = feature.properties || {};
+            const rows = Object.entries(props).map(([key, value]) => `<tr><th>${escapeHtml(key)}</th><td>${escapeHtml(value)}</td></tr>`).join('');
+            featureLayer.bindPopup(rows ? `<table>${rows}</table>` : 'Thailand');
+            featureLayer.on({ mouseover: e => e.target.setStyle({ weight: 4, fillOpacity: .42 }), mouseout: e => layer.resetStyle(e.target) });
+          }
+        }).addTo(map);
+        map.fitBounds(layer.getBounds(), { padding: [20, 20] });
+        message.remove();
+      } catch (error) {
+        message.textContent = 'โหลดข้อมูลแผนที่ไม่สำเร็จ';
+        console.error(error);
+      }
+  </script>
+</body>
+</html>

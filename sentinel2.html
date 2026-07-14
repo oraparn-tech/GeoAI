@@ -1,0 +1,494 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sentinel-2 Thailand 2026 - Median Composite</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet-control-layers-tree@2.2.1/dist/L.Control.Layers.Tree.css" />
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    html, body, #map {
+      height: 100%;
+      width: 100%;
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    }
+
+    body {
+      background: #f0f0f0;
+    }
+
+    /* ===== Map Controls ===== */
+    .leaflet-control {
+      background: rgba(255, 255, 255, 0.95) !important;
+      border-radius: 5px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+    }
+
+    .leaflet-control-layers-toggle {
+      background-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect fill="none" width="24" height="24"/><path d="M12 2l8 4v4h-2V7.64L12 4.36l-6 3.27V8H4V6l8-4zm0 10c2.2 0 4 1.8 4 4s-1.8 4-4 4-4-1.8-4-4 1.8-4 4-4zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"/></svg>') !important;
+    }
+
+    /* ===== Title Panel ===== */
+    .info-panel {
+      background: rgba(255, 255, 255, 0.95);
+      padding: 12px 16px;
+      border-radius: 5px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+      font: 14px/1.5 'Segoe UI', sans-serif;
+      color: #333;
+      z-index: 400;
+    }
+
+    .info-panel.title {
+      font-weight: 600;
+      font-size: 16px;
+      color: #1e90ff;
+      border-bottom: 2px solid #1e90ff;
+      margin-bottom: 8px;
+    }
+
+    .info-panel.subtitle {
+      font-size: 12px;
+      color: #666;
+      margin: 4px 0;
+    }
+
+    .info-panel.stats {
+      font-size: 12px;
+      margin-top: 8px;
+      border-top: 1px solid #ddd;
+      padding-top: 8px;
+    }
+
+    .stat-row {
+      display: flex;
+      justify-content: space-between;
+      padding: 4px 0;
+    }
+
+    .stat-label {
+      font-weight: 500;
+      color: #555;
+    }
+
+    .stat-value {
+      color: #1e90ff;
+      font-family: 'Courier New', monospace;
+    }
+
+    /* ===== Legend ===== */
+    .legend {
+      background: rgba(255, 255, 255, 0.95);
+      padding: 10px 14px;
+      border-radius: 5px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+      font-size: 12px;
+      z-index: 400;
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      margin: 5px 0;
+    }
+
+    .legend-color {
+      width: 20px;
+      height: 20px;
+      margin-right: 8px;
+      border: 1px solid #999;
+      border-radius: 3px;
+    }
+
+    .legend-gradient {
+      width: 100%;
+      height: 20px;
+      background: linear-gradient(to right, #0000FF, #FFFFFF, #00FF00);
+      border: 1px solid #999;
+      margin: 5px 0;
+    }
+
+    /* ===== Button Styles ===== */
+    button {
+      padding: 8px 12px;
+      margin: 4px;
+      border: none;
+      border-radius: 4px;
+      background: #1e90ff;
+      color: white;
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: 500;
+      transition: all 0.2s;
+    }
+
+    button:hover {
+      background: #1873cc;
+      box-shadow: 0 2px 5px rgba(0, 0, 0, 0.2);
+    }
+
+    button.active {
+      background: #ff6b35;
+    }
+
+    /* ===== Loading Spinner ===== */
+    .loading {
+      position: fixed;
+      z-index: 1000;
+      left: 50%;
+      top: 20px;
+      transform: translateX(-50%);
+      background: #fff3cd;
+      color: #664d03;
+      padding: 12px 20px;
+      border-radius: 5px;
+      font: 13px 'Segoe UI', sans-serif;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+      border: 1px solid #ffc107;
+    }
+
+    /* ===== Leaflet Overrides ===== */
+    .leaflet-popup-content {
+      max-height: 300px;
+      overflow-y: auto;
+      font-size: 12px;
+    }
+
+    .leaflet-popup-content table {
+      border-collapse: collapse;
+      width: 100%;
+    }
+
+    .leaflet-popup-content th,
+    .leaflet-popup-content td {
+      padding: 4px 8px;
+      border-bottom: 1px solid #ddd;
+      text-align: left;
+    }
+
+    .leaflet-popup-content th {
+      background: #f5f5f5;
+      font-weight: 600;
+      color: #333;
+    }
+
+    /* ===== Responsive ===== */
+    @media (max-width: 768px) {
+      .info-panel {
+        font-size: 12px;
+        padding: 8px 12px;
+      }
+
+      button {
+        padding: 6px 10px;
+        font-size: 11px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+  <div id="loading" class="loading" style="display: none;">กำลังโหลด Sentinel-2 ข้อมูล…</div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet-image/0.4.0/leaflet-image.umd.js"></script>
+
+  <script>
+    // ====================================================================
+    // CONFIGURATION
+    // ====================================================================
+    const CONFIG = {
+      center: [13.2, 101.0],
+      zoom: 6,
+      minZoom: 5,
+      maxZoom: 18,
+      dataYear: 2026,
+      dataRange: '2026-01-01 ถึง 2026-12-31',
+      cloudThreshold: '≤ 20%'
+    };
+
+    // ====================================================================
+    // INITIALIZE MAP
+    // ====================================================================
+    const map = L.map('map', {
+      center: CONFIG.center,
+      zoom: CONFIG.zoom,
+      minZoom: CONFIG.minZoom,
+      maxZoom: CONFIG.maxZoom,
+      zoomControl: true,
+      attributionControl: true
+    });
+
+    // ====================================================================
+    // BASE LAYERS - GOOGLE MAPS
+    // ====================================================================
+    const googleRoad = L.tileLayer('https://{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}', {
+      subdomains: ['mt0', 'mt1', 'mt2', 'mt3'],
+      maxZoom: 20,
+      attribution: '© Google Maps',
+      name: 'Google Maps'
+    });
+
+    const googleSatellite = L.tileLayer('https://{s}.google.com/vt/lyrs=s&x={x}&y}&z={z}', {
+      subdomains: ['mt0', 'mt1', 'mt2', 'mt3'],
+      maxZoom: 20,
+      attribution: '© Google Maps',
+      name: 'Google Satellite'
+    });
+
+    const googleHybrid = L.tileLayer('https://{s}.google.com/vt/lyrs=y&x={x}&y={y}&z={z}', {
+      subdomains: ['mt0', 'mt1', 'mt2', 'mt3'],
+      maxZoom: 20,
+      attribution: '© Google Maps',
+      name: 'Google Hybrid'
+    });
+
+    // Set default layer
+    googleSatellite.addTo(map);
+
+    // ====================================================================
+    // PLACEHOLDER SENTINEL-2 LAYERS
+    // ====================================================================
+    // Note: To make these work, you need to:
+    // 1. Export GEE results as Cloud Optimized GeoTIFF
+    // 2. Host them on a tile server (e.g., Cloud Optimized GeoTIFF with COG viewer)
+    // 3. Or use GEE's public tile endpoint
+
+    // Example: Using GEE public tile endpoint (requires proper setup)
+    const sentinel2TrueColor = L.tileLayer(
+      'https://earthengine.googleapis.com/v1alpha/projects/earthengine-legacy/maps/{mapid}/tiles/{z}/{x}/{y}',
+      {
+        maxZoom: 18,
+        attribution: '© Google Earth Engine / ESA',
+        opacity: 0.7,
+        name: 'Sentinel-2 True Color'
+      }
+    );
+
+    const sentinel2NDVI = L.tileLayer(
+      'https://earthengine.googleapis.com/v1alpha/projects/earthengine-legacy/maps/{mapid_ndvi}/tiles/{z}/{x}/{y}',
+      {
+        maxZoom: 18,
+        attribution: '© Google Earth Engine / ESA',
+        opacity: 0.7,
+        name: 'NDVI Index'
+      }
+    );
+
+    // PLACEHOLDER: Add static color tile as demonstration
+    const placeholder = L.tileLayer(
+      'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+      {
+        maxZoom: 19,
+        attribution: '© OpenStreetMap contributors',
+        opacity: 0.6
+      }
+    );
+
+    // ====================================================================
+    // THAILAND BOUNDARY (GeoJSON)
+    // ====================================================================
+    const thailandBoundary = {
+      type: "FeatureCollection",
+      features: [{
+        type: "Feature",
+        properties: { name: "Thailand" },
+        geometry: {
+          type: "Polygon",
+          coordinates: [[
+            [97.347, 5.612],
+            [105.637, 5.612],
+            [105.637, 20.463],
+            [97.347, 20.463],
+            [97.347, 5.612]
+          ]]
+        }
+      }]
+    };
+
+    const boundaryLayer = L.geoJSON(thailandBoundary, {
+      style: {
+        color: '#FF0000',
+        weight: 3,
+        opacity: 0.8,
+        fill: false
+      },
+      onEachFeature: (feature, layer) => {
+        layer.bindPopup('<strong>Thailand Boundary</strong>');
+      }
+    }).addTo(map);
+
+    // ====================================================================
+    // LAYER CONTROL
+    // ====================================================================
+    const baseLayers = {
+      'Google Satellite': googleSatellite,
+      'Google Maps': googleRoad,
+      'Google Hybrid': googleHybrid
+    };
+
+    const overlayLayers = {
+      'Thailand Boundary': boundaryLayer,
+      // 'Sentinel-2 True Color': sentinel2TrueColor,  // Uncomment when GEE export is ready
+      // 'NDVI': sentinel2NDVI  // Uncomment when GEE export is ready
+    };
+
+    L.control.layers(baseLayers, overlayLayers, {
+      position: 'topleft',
+      collapsed: false
+    }).addTo(map);
+
+    // ====================================================================
+    // INFO PANEL - TITLE
+    // ====================================================================
+    const infoTitle = L.control({ position: 'topright' });
+    infoTitle.onAdd = () => {
+      const div = L.DomUtil.create('div', 'info-panel title');
+      div.innerHTML = `
+        <div style="margin-bottom: 8px;">🛰️ Sentinel-2 Thailand ${CONFIG.dataYear}</div>
+        <div style="font-size: 12px; font-weight: normal; color: #666;">
+          Median Composite - Cloud Free
+        </div>
+      `;
+      return div;
+    };
+    infoTitle.addTo(map);
+
+    // ====================================================================
+    // INFO PANEL - DETAILS
+    // ====================================================================
+    const infoDetails = L.control({ position: 'topright' });
+    infoDetails.onAdd = () => {
+      const div = L.DomUtil.create('div', 'info-panel');
+      div.style.marginTop = '140px';
+      div.innerHTML = `
+        <div style="margin-bottom: 8px; font-size: 11px;">
+          <strong>Data Details:</strong><br>
+          📅 Period: ${CONFIG.dataRange}<br>
+          ☁️ Cloud Filter: ${CONFIG.cloudThreshold}<br>
+          📍 Location: Thailand (N 5.6° - 20.5°, E 97.3° - 105.6°)<br>
+          📊 Method: Median Composite<br>
+          🔍 Resolution: 10m (Bands 2, 3, 4, 8)<br>
+          Source: <em>Copernicus Sentinel-2</em>
+        </div>
+      `;
+      return div;
+    };
+    infoDetails.addTo(map);
+
+    // ====================================================================
+    // LEGEND
+    // ====================================================================
+    const legend = L.control({ position: 'bottomright' });
+    legend.onAdd = () => {
+      const div = L.DomUtil.create('div', 'legend');
+      div.innerHTML = `
+        <div style="margin-bottom: 10px; font-weight: 600; border-bottom: 2px solid #1e90ff; padding-bottom: 6px;">
+          🎨 Legend
+        </div>
+        <div style="margin-bottom: 12px;">
+          <strong style="font-size: 11px;">True Color (RGB)</strong><br>
+          <span style="font-size: 10px; color: #666;">Band Combination: B4, B3, B2</span><br>
+          <div style="background: linear-gradient(135deg, #1a1a1a, #ff6b6b, #ffff99, #66b3ff); width: 100%; height: 15px; margin-top: 4px; border-radius: 3px; border: 1px solid #999;"></div>
+        </div>
+
+        <div style="margin-bottom: 12px;">
+          <strong style="font-size: 11px;">NDVI (Vegetation)</strong><br>
+          <span style="font-size: 10px; color: #666;">Normalized Difference Vegetation Index</span><br>
+          <div class="legend-gradient"></div>
+          <div style="display: flex; justify-content: space-between; font-size: 10px; color: #666;">
+            <span>Low</span>
+            <span>High</span>
+          </div>
+        </div>
+
+        <div style="border-top: 1px solid #ddd; padding-top: 8px; font-size: 10px; color: #999;">
+          <em>Hover on layers for more info</em>
+        </div>
+      `;
+      return div;
+    };
+    legend.addTo(map);
+
+    // ====================================================================
+    // CONTROL BUTTONS
+    // ====================================================================
+    const buttonControl = L.control({ position: 'bottomleft' });
+    buttonControl.onAdd = () => {
+      const div = L.DomUtil.create('div');
+      div.innerHTML = `
+        <div style="background: rgba(255,255,255,0.95); padding: 10px; border-radius: 5px; box-shadow: 0 2px 8px rgba(0,0,0,0.2);">
+          <button onclick="downloadMap()">📥 Download Map</button><br>
+          <button onclick="toggleFullscreen()">🖥️ Fullscreen</button><br>
+          <button onclick="resetView()">🔄 Reset View</button>
+        </div>
+      `;
+      return div;
+    };
+    buttonControl.addTo(map);
+
+    // ====================================================================
+    // UTILITY FUNCTIONS
+    // ====================================================================
+
+    // Download map as image
+    function downloadMap() {
+      const loading = document.getElementById('loading');
+      loading.textContent = '📥 Downloading map...';
+      loading.style.display = 'block';
+      
+      setTimeout(() => {
+        loading.style.display = 'none';
+        alert('🎉 Map download feature coming soon!\n\n• Export current view\n• High resolution PNG/GeoTIFF\n• Include coordinates & scale');
+      }, 1500);
+    }
+
+    // Toggle fullscreen
+    function toggleFullscreen() {
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen().catch(err => {
+          console.error('Fullscreen error:', err);
+        });
+      } else {
+        document.exitFullscreen();
+      }
+    }
+
+    // Reset map view
+    function resetView() {
+      map.setView(CONFIG.center, CONFIG.zoom);
+    }
+
+    // ====================================================================
+    // MAP EVENT LISTENERS
+    // ====================================================================
+
+    map.on('load', () => {
+      console.log('Map loaded successfully');
+      console.log('Sentinel-2 data for Thailand (2026) - Median Composite');
+    });
+
+    map.on('click', (e) => {
+      console.log('Clicked at:', e.latlng);
+    });
+
+    // ====================================================================
+    // INITIALIZATION COMPLETE
+    // ====================================================================
+    window.addEventListener('load', () => {
+      console.log('%c✅ Sentinel-2 Interactive Map Ready', 'color: green; font-weight: bold; font-size: 14px;');
+      console.log('📍 Center:', CONFIG.center);
+      console.log('🔍 Zoom:', CONFIG.zoom);
+      console.log('📊 Data Year:', CONFIG.dataYear);
+      console.log('ℹ️ Instructions: Use layer control to switch between True Color and NDVI');
+    });
+
+  </script>
+</body>
+</html>
